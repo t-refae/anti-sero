@@ -11,11 +11,12 @@ tar_option_set(
     
     # data analysis tools
     "dplyr", "tidyr", "purrr", "stringr", "posterior", "matrixStats", "reshape2",
-    "priorsense", "tibble",
+    "priorsense", "tibble", "readr", "expm",
     
     # plotting / saving pdfs
     "ggplot2", "gt", "gtExtras", "cowplot", "grid", "gridExtra", "khroma",
-    "patchwork", "scales", "pdftools", "showtext", "viridis", "GGally"
+    "patchwork", "scales", "pdftools", "showtext", "viridis", "GGally",
+    "ggridges"
   ),
   format = "qs",
   resources = tar_resources(
@@ -97,6 +98,7 @@ sero_vars <- list(
 tar_source()
 source("k0_pipeline.R")
 source("phi_k1_prior_pipeline.R")
+source("supplement_pipeline.R")
 
 # compile .stan files
 invisible(lapply(
@@ -1066,12 +1068,24 @@ list(
   tar_target(
     file_sr_param_tables,
     save_sr_param_tables(list(
-      list(virus = "CVA6", model = "SIS",  summary = CVA6_sr_shared_summary_antibody_sero_sis),
-      list(virus = "CVA6", model = "SIIS", summary = CVA6_sr_3_shared_summary_antibody_sero_siis),
-      list(virus = "EV71", model = "SIS",  summary = EV71_sr_shared_summary_antibody_sero_sis),
-      list(virus = "EV71", model = "SIIS", summary = EV71_sr_3_shared_summary_antibody_sero_siis),
-      list(virus = "EV68", model = "SIS",  summary = EV68_sr_shared_summary_antibody_sero_sis),
-      list(virus = "EV68", model = "SIIS", summary = EV68_sr_3_shared_summary_antibody_sero_siis)
+      list(virus = "CVA6", model = "SIS",
+           summary = CVA6_sr_shared_summary_antibody_sero_sis,
+           draws   = CVA6_sr_shared_draws_antibody_sero_sis),
+      list(virus = "CVA6", model = "SIIS",
+           summary = CVA6_sr_3_shared_summary_antibody_sero_siis,
+           draws   = CVA6_sr_3_shared_draws_antibody_sero_siis),
+      list(virus = "EV71", model = "SIS",
+           summary = EV71_sr_shared_summary_antibody_sero_sis,
+           draws   = EV71_sr_shared_draws_antibody_sero_sis),
+      list(virus = "EV71", model = "SIIS",
+           summary = EV71_sr_3_shared_summary_antibody_sero_siis,
+           draws   = EV71_sr_3_shared_draws_antibody_sero_siis),
+      list(virus = "EV68", model = "SIS",
+           summary = EV68_sr_shared_summary_antibody_sero_sis,
+           draws   = EV68_sr_shared_draws_antibody_sero_sis),
+      list(virus = "EV68", model = "SIIS",
+           summary = EV68_sr_3_shared_summary_antibody_sero_siis,
+           draws   = EV68_sr_3_shared_draws_antibody_sero_siis)
     )),
     format = "file"
   ),
@@ -1272,31 +1286,79 @@ list(
   
   
   tar_target(
+    loo_list_CVA6,
+    sero_loo_list(list(
+      SI_shared    = CVA6_two_comp_shared_draws_antibody_sero_two_compartment,
+      SI_bystate   = CVA6_two_comp_draws_antibody_sero_two_compartment,
+      SII_shared   = CVA6_shared_draws_antibody_sero,
+      SII_bystate  = CVA6_draws_antibody_sero,
+      SIS_shared   = CVA6_sr_shared_draws_antibody_sero_sis,
+      SIS_bystate  = CVA6_sr_draws_antibody_sero_sis,
+      SIIS_shared  = CVA6_sr_3_shared_draws_antibody_sero_siis,
+      SIIS_bystate = CVA6_sr_3_draws_antibody_sero_siis
+    ), virus = "CVA6", convergence_df = convergence_df)
+  ),
+  
+  tar_target(
+    loo_list_EV71,
+    sero_loo_list(list(
+      SI_shared    = EV71_two_comp_shared_draws_antibody_sero_two_compartment,
+      SI_bystate   = EV71_two_comp_draws_antibody_sero_two_compartment,
+      SII_shared   = EV71_shared_draws_antibody_sero,
+      SII_bystate  = EV71_draws_antibody_sero,
+      SIS_shared   = EV71_sr_shared_draws_antibody_sero_sis,
+      SIS_bystate  = EV71_sr_draws_antibody_sero_sis,
+      SIIS_shared  = EV71_sr_3_shared_draws_antibody_sero_siis,
+      SIIS_bystate = EV71_sr_3_draws_antibody_sero_siis
+    ), virus = "EV71", convergence_df = convergence_df)
+  ),
+  
+  tar_target(
+    loo_list_EV68,
+    sero_loo_list(list(
+      SI_shared    = EV68_shared_draws_antibody_sero_two_compartment,
+      SI_bystate   = EV68_draws_antibody_sero_two_compartment,
+      SII_shared   = EV68_three_comp_shared_draws_antibody_sero,
+      SII_bystate  = EV68_three_comp_draws_antibody_sero,
+      SIS_shared   = EV68_sr_shared_draws_antibody_sero_sis,
+      SIS_bystate  = EV68_sr_draws_antibody_sero_sis,
+      SIIS_shared  = EV68_sr_3_shared_draws_antibody_sero_siis,
+      SIIS_bystate = EV68_sr_3_draws_antibody_sero_siis
+    ), virus = "EV68", convergence_df = convergence_df)
+  ),
+  
+  # ELPD of each converged fit relative to the best, per serotype
+  tar_target(
     model_grid_loo,
     dplyr::bind_rows(
-      compare_sero_models_loo(list(
-        SI_shared    = CVA6_two_comp_shared_draws_antibody_sero_two_compartment,
-        SI_bystate   = CVA6_two_comp_draws_antibody_sero_two_compartment,
-        SII_shared   = CVA6_shared_draws_antibody_sero,
-        SII_bystate  = CVA6_draws_antibody_sero,
-        SIS_shared   = CVA6_sr_shared_draws_antibody_sero_sis,
-        SIIS_shared  = CVA6_sr_3_shared_draws_antibody_sero_siis
-      ), virus = "CVA6"),
-      compare_sero_models_loo(list(
-        SI_shared    = EV71_two_comp_shared_draws_antibody_sero_two_compartment,
-        SI_bystate   = EV71_two_comp_draws_antibody_sero_two_compartment,
-        SII_shared   = EV71_shared_draws_antibody_sero,
-        SII_bystate  = EV71_draws_antibody_sero,
-        SIS_shared   = EV71_sr_shared_draws_antibody_sero_sis,
-        SIIS_shared  = EV71_sr_3_shared_draws_antibody_sero_siis
-      ), virus = "EV71"),
-      compare_sero_models_loo(list(
-        SI_shared    = EV68_shared_draws_antibody_sero_two_compartment,
-        SI_bystate   = EV68_draws_antibody_sero_two_compartment,
-        SII_shared   = EV68_three_comp_shared_draws_antibody_sero,
-        SIS_shared   = EV68_sr_shared_draws_antibody_sero_sis
-      ), virus = "EV68")
+      compare_sero_loos(loo_list_CVA6, "CVA6"),
+      compare_sero_loos(loo_list_EV71, "EV71"),
+      compare_sero_loos(loo_list_EV68, "EV68")
     )
+  ),
+  
+  # every pairwise ELPD difference among converged fits, per serotype
+  tar_target(
+    model_pairwise_loo,
+    dplyr::bind_rows(
+      pairwise_sero_loos(loo_list_CVA6, "CVA6"),
+      pairwise_sero_loos(loo_list_EV71, "EV71"),
+      pairwise_sero_loos(loo_list_EV68, "EV68")
+    )
+  ),
+  
+  tar_target(
+    file_model_loo_csv,
+    {
+      ensure_dir("outputs/diagnostics")
+      write.csv(model_grid_loo, "outputs/diagnostics/model_loo.csv",
+                row.names = FALSE)
+      write.csv(model_pairwise_loo, "outputs/diagnostics/model_pairwise_loo.csv",
+                row.names = FALSE)
+      c("outputs/diagnostics/model_loo.csv",
+        "outputs/diagnostics/model_pairwise_loo.csv")
+    },
+    format = "file"
   ),
   
   #### convergence diagnostics ####
@@ -1829,5 +1891,162 @@ list(
       save_plot_pdf(g, "outputs/stratification/EV68_pre_post_2014_FOI.pdf", 8, 6)
     },
     format = "file"
+  ),
+  
+  #### Likelihood weighting analysis (provisional) ####
+  tar_target(sero_stan_data_CVA6_unw,
+             make_sero_stan_data(ab_prep_CVA6$serum_meta, log_phi_draws_CVA6,
+                                 sigma_by_state = 0L, prior_correct =
+                                   FALSE)),
+  tar_target(sero_stan_data_EV71_unw,
+             make_sero_stan_data(ab_prep_EV71$serum_meta, log_phi_draws_EV71,
+                                 sigma_by_state = 0L, prior_correct =
+                                   FALSE)),
+  tar_target(sero_stan_data_EV68_unw,
+             make_sero_stan_data(ab_prep_EV68$serum_meta, log_phi_draws_EV68,
+                                 sigma_by_state = 1L, prior_correct =
+                                   FALSE)),
+  tar_stan_mcmc(
+    name = "CVA6_unw",
+    stan_files = "Stan/antibody_sero.stan",
+    data = sero_stan_data_CVA6_unw,
+    iter_warmup = sero_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    seed = sero_seed, refresh = sero_refresh,
+    variables = sero_vars$sii,
+    cpp_options = stan_cpp,
+    threads_per_chain = sero_threads
+  ),
+  
+  tar_stan_mcmc(
+    name = "EV71_unw",
+    stan_files = "Stan/antibody_sero.stan",
+    data = sero_stan_data_EV71_unw,
+    iter_warmup = sero_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    seed = sero_seed, refresh = sero_refresh,
+    variables = sero_vars$sii,
+    cpp_options = stan_cpp,
+    threads_per_chain = sero_threads
+  ),
+  
+  tar_stan_mcmc( # SI model
+    name = "EV68_unw",
+    stan_files = "Stan/antibody_sero_two_compartment.stan",
+    data = sero_stan_data_EV68_unw,
+    iter_warmup = sero_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains,
+    parallel_chains = sero_parallel,
+    seed = sero_seed,
+    refresh = sero_refresh,
+    
+    variables = sero_vars$si,
+    cpp_options = stan_cpp,
+    threads_per_chain = sero_threads
+  ),
+  
+  #### seed re-checks ####
+
+  tar_stan_mcmc(
+    name = "CVA6_two_comp_shared_s3",
+    stan_files = "Stan/antibody_sero_two_compartment.stan",
+    data = sero_stan_data_CVA6_shared,
+    iter_warmup = sero_sr_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    adapt_delta = sero_sr_adapt_delta,
+    seed = 3, refresh = sero_refresh,
+    variables = sero_vars$si,
+    cpp_options = stan_cpp, threads_per_chain = sero_threads
+  ),
+
+  tar_stan_mcmc(
+    name = "CVA6_two_comp_shared_s4",
+    stan_files = "Stan/antibody_sero_two_compartment.stan",
+    data = sero_stan_data_CVA6_shared,
+    iter_warmup = sero_sr_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    adapt_delta = sero_sr_adapt_delta,
+    seed = 4, refresh = sero_refresh,
+    variables = sero_vars$si,
+    cpp_options = stan_cpp, threads_per_chain = sero_threads
+  ),
+
+  # SIIS, shared scale
+  tar_stan_mcmc(
+    name = "CVA6_sr_3_shared_s3",
+    stan_files = "Stan/antibody_sero_siis.stan",
+    data = sero_sr_shared_data_CVA6,
+    iter_warmup = sero_sr_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    adapt_delta = sero_sr_adapt_delta,
+    cpp_options = stan_cpp, threads_per_chain = sero_threads,
+    variables = sero_vars$siis,
+    seed = 3, refresh = sero_refresh
+  ),
+
+  tar_stan_mcmc(
+    name = "CVA6_sr_3_shared_s4",
+    stan_files = "Stan/antibody_sero_siis.stan",
+    data = sero_sr_shared_data_CVA6,
+    iter_warmup = sero_sr_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    adapt_delta = sero_sr_adapt_delta,
+    cpp_options = stan_cpp, threads_per_chain = sero_threads,
+    variables = sero_vars$siis,
+    seed = 4, refresh = sero_refresh
+  ),
+
+  tar_target(
+    seed_check_CVA6,
+    dplyr::bind_rows(
+      seed_check_row(CVA6_two_comp_shared_summary_antibody_sero_two_compartment,
+                     CVA6_two_comp_shared_draws_antibody_sero_two_compartment,
+                     "CVA6", "SI", "shared", sero_seed),
+      seed_check_row(CVA6_two_comp_shared_s3_summary_antibody_sero_two_compartment,
+                     CVA6_two_comp_shared_s3_draws_antibody_sero_two_compartment,
+                     "CVA6", "SI", "shared", 3),
+      seed_check_row(CVA6_two_comp_shared_s4_summary_antibody_sero_two_compartment,
+                     CVA6_two_comp_shared_s4_draws_antibody_sero_two_compartment,
+                     "CVA6", "SI", "shared", 4),
+      seed_check_row(CVA6_sr_3_shared_summary_antibody_sero_siis,
+                     CVA6_sr_3_shared_draws_antibody_sero_siis,
+                     "CVA6", "SIIS", "shared", sero_seed),
+      seed_check_row(CVA6_sr_3_shared_s3_summary_antibody_sero_siis,
+                     CVA6_sr_3_shared_s3_draws_antibody_sero_siis,
+                     "CVA6", "SIIS", "shared", 3),
+      seed_check_row(CVA6_sr_3_shared_s4_summary_antibody_sero_siis,
+                     CVA6_sr_3_shared_s4_draws_antibody_sero_siis,
+                     "CVA6", "SIIS", "shared", 4)
+    )
+  ),
+
+  tar_target(
+    file_seed_check_CVA6,
+    {
+      ensure_dir("outputs/diagnostics")
+      write.csv(seed_check_CVA6, "outputs/diagnostics/CVA6_seed_check.csv",
+                row.names = FALSE)
+      "outputs/diagnostics/CVA6_seed_check.csv"
+    },
+    format = "file"
   )
+  
+  , supp_model_targets,
+  
+  rn_targets,    # quoted manuscript numbers (proportions, peak ages, etc.)
+  siis_targets,  # SIIS sensitivity analyses for CVA6 and EV-A71
+  ppc_targets,   # age-stratified PPC 
+  pw_targets,    # piecewise constant FOI analysis
+  k1l_targets,   # k1 ladder sensitivity analysis
+  bys_targets,   # model selection by year (EV-D68)
+  joint_targets, # jiont vs 2-stage inference
+  sim_targets    # simulation parameter recovery experiment
+  
 )
