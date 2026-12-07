@@ -37,6 +37,8 @@ data {
 
   int<lower=1> n_phi_draws;
   matrix[n_phi_draws, n] log_phi_draws;
+  matrix[n_phi_draws, n] log_w; // -log first-stage prior density per draw
+
   
   int<lower=0, upper=1> sigma_by_state;
   int<lower=1> grainsize;
@@ -52,7 +54,8 @@ transformed data {
   array[n] int ii;
   for (i in 1:n) {
     z[i]  = col(log_phi_draws, i);
-    nz[i] = -z[i];
+    // nz[i] = -z[i];
+    nz[i] = -z[i] + col(log_w, i);
     ii[i] = i;
   }
 }

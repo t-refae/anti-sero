@@ -18,12 +18,18 @@ add_sero_switches <- function(stan_data,
   n  <- stan_data$n
   M  <- stan_data$n_phi_draws
   lp <- stan_data$log_phi_draws
+  lw <- stan_data$log_w
+  
+  if (is.null(lw)) {
+    lw <- matrix(0, nrow(lp), ncol(lp))
+  }
   
   if (n == M) {
     warning("n equals n_phi_draws; cannot infer orientation of log_phi_draws. ",
             "Check that individuals are in rows.")
   } else if (nrow(lp) == M && ncol(lp) == n) {
     lp <- t(lp)
+    lw <- t(lw)
   }
   
   stopifnot(nrow(lp) == n, ncol(lp) == M, !anyNA(lp))
@@ -43,6 +49,7 @@ add_sero_switches <- function(stan_data,
     ages           = as.array(as.integer(stan_data$ages)),
     n_phi_draws    = as.integer(M),
     log_phi_draws  = lp,
+    log_w          = lw,
     estimate_omega = as.integer(estimate_omega),
     omega_fixed    = as.numeric(omega_fixed),
     omega_prior_sd = as.numeric(omega_prior_sd),
@@ -96,6 +103,49 @@ loo_from_draws <- function(draws, var = c("log_lik", "log_likelihood")) {
   out   <- loo::loo(ll$array, r_eff = r_eff)
   attr(out, "log_lik_var") <- ll$var
   out
+}
+
+loo_model_key <- function(model, sigma_spec) {
+  paste0(model, "_", ifelse(sigma_spec == "shared", "shared", "bystate"))
+}
+
+sero_loo_list <- function(draws_list, virus, convergence_df,
+                          log_lik_var = c("log_lik", "log_likelihood")) {
+  
+  if (is.null(names(draws_list)) || any(!nzchar(names(draws_list)))) {
+    stop("draws_list must be a fully named list.", call. = FALSE)
+  }
+  
+  conv <- convergence_df[convergence_df$virus == virus, , drop = FALSE]
+  conv$key <- loo_model_key(conv$model, conv$sigma_spec)
+  
+  unknown <- setdiff(names(draws_list), conv$key)
+  if (length(unknown)) {
+    stop(virus, ": no convergence row for ", paste(unknown, collapse = ", "),
+         call. = FALSE)
+  }
+  
+  keep    <- conv$key[conv$converged]
+  missing <- setdiff(keep, names(draws_list))
+  if (length(missing)) {
+    stop(virus, ": converged fits missing from draws_list: ",
+         paste(missing, collapse = ", "), call. = FALSE)
+  }
+  if (length(keep) < 2L) {
+    stop(virus, ": fewer than two converged fits to compare.", call. = FALSE)
+  }
+  
+  loos <- lapply(draws_list[keep], loo_from_draws, var = log_lik_var)
+  
+  n_obs <- vapply(loos, function(x) nrow(x$pointwise), integer(1))
+  if (length(unique(n_obs)) != 1L) {
+    stop("Models have different numbers of pointwise observations (",
+         paste(sprintf("%s=%d", names(n_obs), n_obs), collapse = ", "),
+         "). LOO comparison is not valid.", call. = FALSE)
+  }
+  
+  attr(loos, "excluded") <- setdiff(names(draws_list), keep)
+  loos
 }
 
 compare_sero_models_loo <- function(draws_list,
@@ -181,6 +231,61 @@ combine_model_loo_tables <- function(...) {
   dplyr::arrange(df, virus, dplyr::desc(elpd_loo))
 }
 
+compare_sero_loos <- function(loos, virus, k_threshold = 0.7) {
+  
+  cmp <- loo::loo_compare(loos)
+  cmp_df <- data.frame(
+    model     = rownames(cmp),
+    elpd_diff = as.numeric(cmp[, "elpd_diff"]),
+    se_diff   = as.numeric(cmp[, "se_diff"]),
+    stringsAsFactors = FALSE
+  )
+  
+  est_df <- do.call(rbind, lapply(names(loos), function(m) {
+    l <- loos[[m]]
+    k <- l$diagnostics$pareto_k
+    data.frame(
+      model         = m,
+      log_lik_var   = attr(l, "log_lik_var"),
+      elpd_loo      = l$estimates["elpd_loo", "Estimate"],
+      se_elpd_loo   = l$estimates["elpd_loo", "SE"],
+      p_loo         = l$estimates["p_loo",    "Estimate"],
+      looic         = l$estimates["looic",    "Estimate"],
+      n_obs         = nrow(l$pointwise),
+      max_pareto_k  = max(k),
+      n_k_above_thr = sum(k > k_threshold),
+      stringsAsFactors = FALSE
+    )
+  }))
+  
+  out <- merge(cmp_df, est_df, by = "model", sort = FALSE)
+  out <- out[order(-out$elpd_loo), ]
+  out$z_diff <- ifelse(out$se_diff > 0, out$elpd_diff / out$se_diff, NA_real_)
+  out$virus  <- virus
+  out$best   <- out$model == out$model[1]
+  out$not_converged <- paste(attr(loos, "excluded"), collapse = ", ")
+  
+  rownames(out) <- NULL
+  out[, c("virus", "model", "elpd_loo", "se_elpd_loo", "p_loo", "looic",
+          "elpd_diff", "se_diff", "z_diff",
+          "max_pareto_k", "n_k_above_thr", "n_obs", "log_lik_var", "best",
+          "not_converged")]
+}
+
+pairwise_sero_loos <- function(loos, virus) {
+  pw    <- lapply(loos, function(l) l$pointwise[, "elpd_loo"])
+  pairs <- utils::combn(names(loos), 2, simplify = FALSE)
+  
+  out <- do.call(rbind, lapply(pairs, function(p) {
+    d <- pw[[p[1]]] - pw[[p[2]]]
+    data.frame(virus = virus, model_a = p[1], model_b = p[2],
+               elpd_diff = sum(d),
+               se_diff   = sqrt(length(d)) * stats::sd(d),
+               stringsAsFactors = FALSE)
+  }))
+  out$z_diff <- out$elpd_diff / out$se_diff
+  out
+}
 
 
 #### k0 sensitivity analysis ####
@@ -782,8 +887,8 @@ plot_sr_foi_new_old <- function(virus, model, plot_data, draws_df,
   new_df <- data.frame(
     Age  = seq_len(age_max),
     mean = colMeans(FOI_mat),
-    q5   = apply(FOI_mat, 2, stats::quantile, 0.05),
-    q95  = apply(FOI_mat, 2, stats::quantile, 0.95)
+    q5   = apply(FOI_mat, 2, stats::quantile, 0.025),
+    q95  = apply(FOI_mat, 2, stats::quantile, 0.975)
   )
   
   old_fit  <- readRDS(file.path("data", "processed",
@@ -876,7 +981,7 @@ plot_sr_omega <- function(virus, model, draws_df, omega_prior_sd = 0.1,
 
 ## table S2
 
-make_sr_param_table <- function(virus, model, summary_df) {
+make_sr_param_table <- function(virus, model, summary_df, draws_df) {
   
   n_states <- if (any(grepl("^mu_x\\[3\\]", summary_df$variable))) 3L else 2L
   
@@ -898,10 +1003,22 @@ make_sr_param_table <- function(virus, model, summary_df) {
             if (n_states == 3) "psi",
             "omega", "lambda_1[1]", "kappa[1]")
   vars <- vars[vars %in% summary_df$variable]
+  stopifnot(all(vars %in% names(draws_df)))
+  
+  # central 95% credible interval from the draws (the stored summary holds 5% and 95%)
+  ci <- tibble::tibble(
+    variable = vars,
+    `q2.5`   = vapply(vars, function(v)
+      stats::quantile(as.numeric(draws_df[[v]]), 0.025, names = FALSE), numeric(1)),
+    `q97.5`  = vapply(vars, function(v)
+      stats::quantile(as.numeric(draws_df[[v]]), 0.975, names = FALSE), numeric(1))
+  )
   
   tab <- summary_df %>%
     filter(variable %in% vars) %>%
-    select(variable, mean, median, sd, q5, q95, rhat, ess_bulk, ess_tail) %>%
+    select(variable, mean, median, sd, rhat, ess_bulk, ess_tail) %>%
+    left_join(ci, by = "variable") %>%
+    relocate(`q2.5`, `q97.5`, .after = sd) %>%
     mutate(variable = recode(variable, !!!recode_map))
   
   tab$variable <- factor(tab$variable, levels = recode_map[vars])
@@ -911,12 +1028,12 @@ make_sr_param_table <- function(virus, model, summary_df) {
   gt::gt(tab) %>%
     gt::tab_header(title = paste0(sr_title(virus, model),
                                   ": Summary Statistics of Fitted Parameters")) %>%
-    gt::fmt_number(columns = c(mean, median, sd, q5, q95), decimals = 3) %>%
+    gt::fmt_number(columns = c(mean, median, sd, `q2.5`, `q97.5`), decimals = 3) %>%
     gt::fmt_number(columns = rhat, decimals = 3) %>%
     gt::fmt_number(columns = c(ess_bulk, ess_tail), decimals = 0) %>%
     gt::fmt_markdown(columns = variable) %>%
     gt::cols_label(variable = "VARIABLE", mean = "MEAN", median = "MEDIAN",
-                   sd = "SD", q5 = "Q5", q95 = "Q95", rhat = "RHAT",
+                   sd = "SD", `q2.5` = "Q2.5", `q97.5` = "Q97.5", rhat = "RHAT",
                    ess_bulk = "ESS_BULK", ess_tail = "ESS_TAIL")
 }
 
@@ -968,7 +1085,7 @@ save_sr_param_tables <- function(specs,
   
   paths <- vapply(specs, function(s) {
     save_gt_pdf(
-      make_sr_param_table(s$virus, s$model, s$summary),
+      make_sr_param_table(s$virus, s$model, s$summary, s$draws),
       file.path(tmp, paste0(s$virus, "_", tolower(s$model), "_param_table.pdf"))
     )
   }, character(1))
@@ -1028,7 +1145,8 @@ sero_convergence_row <- function(summary_df, draws_df, virus, model,
     } else NA_real_,
     n_divergent = if (!is.null(diagnostics)) sum(diagnostics$divergent__) else NA_integer_,
     converged = max(key$rhat, na.rm = TRUE) < 1.01 &
-      min(key$ess_bulk, na.rm = TRUE) > 400
+      min(key$ess_bulk, na.rm = TRUE) > 400 &
+      sum(per_chain$ms < 0.2, na.rm=TRUE) == 0
   )
 }
 
@@ -1099,6 +1217,16 @@ subset_sero_data_by_year <- function(stan_data, serum_meta, years) {
   } else {
     lp[keep, , drop = FALSE]                      # individuals x draws
   }
+  
+  lw <- stan_data$log_w
+  if(!is.null(lw)) {
+    stan_data$log_w <- if(nrow(lw) == stan_data$n_phi_draws) {
+      lw[, keep, drop = FALSE]
+    } else {
+      lw[keep, , drop = FALSE]
+    }
+  }
+  
   stan_data$ages <- stan_data$ages[keep]
   stan_data$n    <- sum(keep)
   if (!is.null(stan_data$grainsize)) stan_data$grainsize <- 1L
@@ -1119,8 +1247,8 @@ strata_contrast <- function(draws_a, draws_b, label_a, label_b,
       median_b    = stats::median(b),
       ratio       = stats::median(b) / stats::median(a),
       diff_median = stats::median(d),
-      diff_q5     = stats::quantile(d, 0.05),
-      diff_q95    = stats::quantile(d, 0.95),
+      diff_q5     = stats::quantile(d, 0.025),
+      diff_q95    = stats::quantile(d, 0.975),
       p_increase  = mean(d > 0),
       stratum_a   = label_a,
       stratum_b   = label_b
@@ -1164,8 +1292,8 @@ strata_seroprev <- function(draws, age_max, label, ages = c(1, 5, 10, 20, 40)) {
     p <- 1 - S[, a]
     tibble::tibble(age = a, stratum = label,
                    median = stats::median(p),
-                   q5 = stats::quantile(p, 0.05),
-                   q95 = stats::quantile(p, 0.95))
+                   q5 = stats::quantile(p, 0.025),
+                   q95 = stats::quantile(p, 0.975))
   })
 }
 
@@ -1174,8 +1302,8 @@ plot_strata_foi <- function(virus, draws_list, age_max) {
     M <- as.matrix(dr[, paste0("lambda_long[", seq_len(age_max), "]")])
     tibble::tibble(Age = seq_len(age_max),
                    median = matrixStats::colMedians(M),
-                   lo = matrixStats::colQuantiles(M, probs = 0.05),
-                   hi = matrixStats::colQuantiles(M, probs = 0.95),
+                   lo = matrixStats::colQuantiles(M, probs = 0.025),
+                   hi = matrixStats::colQuantiles(M, probs = 0.975),
                    stratum = lab)
   })
   ggplot2::ggplot(d, ggplot2::aes(Age, median, colour = stratum, fill = stratum)) +
@@ -1347,8 +1475,8 @@ fit_ps_stage2 <- function(model, sero_stan_data, label,
       label  = label,
       Age    = seq_len(age_max),
       median = matrixStats::colMedians(lam),
-      lo     = matrixStats::colQuantiles(lam, probs = 0.05),
-      hi     = matrixStats::colQuantiles(lam, probs = 0.95)
+      lo     = matrixStats::colQuantiles(lam, probs = 0.025),
+      hi     = matrixStats::colQuantiles(lam, probs = 0.975)
     ),
     seroprev = tibble::tibble(
       label  = label,
@@ -1538,4 +1666,23 @@ make_ps_table <- function(shift_tab, foi_tab, state_tab, cens_tab, reclass_tab) 
                    z_kappa = "Z KAPPA", max_abs_diff = "MAX |dP|", prop_reclassified = "PROP RECLASS",
                    prop_censored = "PROP CENS", max_rhat = "MAX RHAT",
                    min_ess = "MIN ESS")
+}
+#### misc ####
+seed_check_row <- function(summary_df, draws_df, virus, model, sigma_spec, seed) {
+  conv <- sero_convergence_row(summary_df, draws_df, virus, model, sigma_spec)
+  
+  med <- summary_df |>
+    dplyr::filter(grepl("^(mu_x|sigma_phi|psi|omega|lambda_1|kappa)(\\[|$)",
+                        variable)) |>
+    dplyr::transmute(
+      variable = sub("^(psi|omega|lambda_1|kappa)\\[1\\]$", "\\1", variable),
+      median) |>
+    tidyr::pivot_wider(names_from = variable, values_from = median)
+  
+  dplyr::bind_cols(
+    tibble::tibble(seed = seed),
+    conv[, c("virus", "model", "sigma_spec", "max_rhat", "min_ess_bulk",
+             "min_sigma", "n_chains_collapsed", "converged")],
+    med
+  )
 }

@@ -95,7 +95,8 @@ ps_targets <- list(
       make_sero_stan_data(
         serum_meta     = prep$serum_meta,
         log_phi_draws  = fit$log_phi_draws,
-        sigma_by_state = 0
+        sigma_by_state = as.integer(virus == "EV68"),
+        phi_prior_scale = phi_scale
       )
     ),
     tar_target(

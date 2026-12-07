@@ -22,12 +22,12 @@ functions {
     return traj;
   }
 
-  vector log_state_lik(vector z, vector mu_x, vector sig_x,
+  vector log_state_lik(vector z, vector lw, vector mu_x, vector sig_x,
                        real log_M, real half_log_2pi) {
     int J = num_elements(mu_x);
     vector[J] out;
     for (j in 1:J) {
-      out[j] = log_sum_exp(-0.5 * square((z - mu_x[j]) / sig_x[j]) - z)
+      out[j] = log_sum_exp(-0.5 * square((z - mu_x[j]) / sig_x[j]) - z + lw)
                - log(sig_x[j]) - half_log_2pi - log_M;
     }
     return out;
@@ -41,7 +41,8 @@ data {
 
   int<lower=1> n_phi_draws;
   array[n] vector[n_phi_draws] log_phi_draws;
-
+  array[n] vector[n_phi_draws] log_w;
+  
   int<lower=0, upper=1> estimate_omega;
   real<lower=0>         omega_fixed;
   real<lower=0>         omega_prior_sd;
@@ -105,7 +106,7 @@ model {
 
   for (i in 1:n) {
     target += log_sum_exp(to_vector(log_state[ages[i] + 1])
-                          + log_state_lik(log_phi_draws[i], mu_x, sig_x,
+                          + log_state_lik(log_phi_draws[i], log_w[i], mu_x, sig_x,
                                           log_M, half_log_2pi));
   }
 
@@ -131,7 +132,7 @@ generated quantities {
 
   for (i in 1:n) {
     vector[2] lp = to_vector(log(fmax(state_probs[ages[i] + 1], 1e-300)))
-                   + log_state_lik(log_phi_draws[i], mu_x, sig_x,
+                   + log_state_lik(log_phi_draws[i], log_w[i], mu_x, sig_x,
                                    log_M, half_log_2pi);
     real lse = log_sum_exp(lp);
     log_lik[i] = lse;

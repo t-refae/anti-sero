@@ -77,11 +77,19 @@ extract_log_phi_draws <- function(draws_obj, n_individuals, thin_to = 500, seed 
 }
 
 # stan data for serocatalytic model
-make_sero_stan_data <- function(serum_meta, log_phi_draws, sigma_by_state = 1L) {
+make_sero_stan_data <- function(serum_meta, log_phi_draws, sigma_by_state = 1L,
+                                phi_prior_scale = 500, prior_correct = TRUE) {
   stopifnot(ncol(log_phi_draws) == nrow(serum_meta))
   
   ages <- as.integer(round(serum_meta$age))
   age_max <- max(ages, na.rm = TRUE)
+  
+  # phi ~ half-Cauchy(0, s) ==> -log pi0(phi) = log(1 + (phi/s)^2) + const.
+  log_w <- if (prior_correct) {
+    log1p((exp(log_phi_draws)/ phi_prior_scale)^2)
+  } else {
+    matrix(0, nrow(log_phi_draws), ncol(log_phi_draws))
+  }
   
   list(
     n = nrow(serum_meta),
@@ -89,6 +97,7 @@ make_sero_stan_data <- function(serum_meta, log_phi_draws, sigma_by_state = 1L) 
     age_max = as.integer(age_max),
     n_phi_draws = as.integer(nrow(log_phi_draws)),
     log_phi_draws = log_phi_draws,
+    log_w = log_w,
     sigma_by_state = as.integer(sigma_by_state),
     grainsize = 1L
   )
