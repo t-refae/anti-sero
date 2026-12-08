@@ -1146,6 +1146,7 @@ sero_convergence_row <- function(summary_df, draws_df, virus, model,
     n_divergent = if (!is.null(diagnostics)) sum(diagnostics$divergent__) else NA_integer_,
     converged = max(key$rhat, na.rm = TRUE) < 1.01 &
       min(key$ess_bulk, na.rm = TRUE) > 400 &
+      min(key$ess_tail, na.rm = TRUE) > 400 &
       sum(per_chain$ms < 0.2, na.rm=TRUE) == 0
   )
 }

@@ -50,20 +50,16 @@ rn_targets <- list(
 )
 
 
-#### seroreversion sensitivity, SII vs. SIIS for EV-A71 and CVA6 ####
+#### seroreversion sensitivity, SII vs. SIIS for EV-A71 ####
 
 siis_targets <- list(
   tar_target(siis_res_EV71,
              siis_run(EV71_shared_draws_antibody_sero,
                       EV71_sr_3_shared_draws_antibody_sero_siis,
                       sero_plot_data_EV71, label = "EV-A71", col = "#A020F0")),
-  tar_target(siis_res_CVA6,
-             siis_run(CVA6_shared_draws_antibody_sero,
-                      CVA6_sr_3_shared_draws_antibody_sero_siis,
-                      sero_plot_data_CVA6, label = "CVA6", col = "#009E73")),
 
   tar_target(siis_files,
-             siis_save(list(EV71 = siis_res_EV71, CVA6 = siis_res_CVA6),
+             siis_save(list(EV71 = siis_res_EV71),
                        dir = "outputs/seroreversion"),
              format = "file")
 )

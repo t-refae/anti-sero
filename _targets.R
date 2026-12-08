@@ -1422,7 +1422,13 @@ list(
                            EV71_sr_3_shared_draws_antibody_sero_siis, "EV71", "SIIS", "shared"),
       sero_convergence_row(EV68_sr_3_shared_summary_antibody_sero_siis,
                            EV68_sr_3_shared_draws_antibody_sero_siis, "EV68", "SIIS", "shared")
-    ))
+    ) |>
+      # check for fits which converge unreliably (e.g. converge with seed = 2 but not seed = 3)
+      # (outputs/diagnostics/{CVA6,EV71}_seed_check.csv)
+      dplyr::mutate(converged = converged &
+                      !(virus == "CVA6" & model == "SIIS" & sigma_spec == "shared" &
+                          !all(seed_check_CVA6$converged[seed_check_CVA6$model == "SIIS"])))
+    )
   ),
   
   tar_target(
@@ -1690,8 +1696,7 @@ list(
                                       ab_prep_EV68$serum_meta, 2006)),
   tar_target(sero_data_EV68_2011,
              subset_sero_data_by_year(sero_stan_data_EV68,
-                                      ab_prep_EV68$serum_meta, 2011) %>%
-               list_modify(sigma_by_state=0)), # model selection prefers shared SI for 2011 only (by-state did not converge)
+                                      ab_prep_EV68$serum_meta, 2011)),
   tar_target(sero_data_EV68_2017,
              subset_sero_data_by_year(sero_stan_data_EV68,
                                       ab_prep_EV68$serum_meta, 2017)),
@@ -1949,7 +1954,8 @@ list(
   ),
   
   #### seed re-checks ####
-
+  
+  ## CVA6
   tar_stan_mcmc(
     name = "CVA6_two_comp_shared_s3",
     stan_files = "Stan/antibody_sero_two_compartment.stan",
@@ -2036,8 +2042,63 @@ list(
       "outputs/diagnostics/CVA6_seed_check.csv"
     },
     format = "file"
+  ),
+  
+  ## EV71
+  tar_stan_mcmc(
+    name = "EV71_sr_3_shared_s3",
+    stan_files = "Stan/antibody_sero_siis.stan",
+    data = sero_sr_shared_data_EV71,
+    iter_warmup = sero_sr_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    adapt_delta = sero_sr_adapt_delta,
+    cpp_options = stan_cpp, threads_per_chain = sero_threads,
+    variables = sero_vars$siis,
+    seed = 3, refresh = sero_refresh
+  ),
+  
+  tar_stan_mcmc(
+    name = "EV71_sr_3_shared_s4",
+    stan_files = "Stan/antibody_sero_siis.stan",
+    data = sero_sr_shared_data_EV71,
+    iter_warmup = sero_sr_iter_warmup,
+    iter_sampling = sero_iter_sampling - sero_iter_warmup,
+    chains = sero_chains, parallel_chains = sero_parallel,
+    adapt_delta = sero_sr_adapt_delta,
+    cpp_options = stan_cpp, threads_per_chain = sero_threads,
+    variables = sero_vars$siis,
+    seed = 4, refresh = sero_refresh
+  ),
+  
+  tar_target(
+    seed_check_EV71,
+    dplyr::bind_rows(
+      seed_check_row(EV71_sr_3_shared_summary_antibody_sero_siis,
+                     EV71_sr_3_shared_draws_antibody_sero_siis,
+                     "EV71", "SIIS", "shared", sero_seed),
+      seed_check_row(EV71_sr_3_shared_s3_summary_antibody_sero_siis,
+                     EV71_sr_3_shared_s3_draws_antibody_sero_siis,
+                     "EV71", "SIIS", "shared", 3),
+      seed_check_row(EV71_sr_3_shared_s4_summary_antibody_sero_siis,
+                     EV71_sr_3_shared_s4_draws_antibody_sero_siis,
+                     "EV71", "SIIS", "shared", 4)
+    )
+  ),
+  
+  tar_target(
+    file_seed_check_EV71,
+    {
+      ensure_dir("outputs/diagnostics")
+      write.csv(seed_check_EV71, "outputs/diagnostics/EV71_seed_check.csv",
+                row.names = FALSE)
+      "outputs/diagnostics/EV71_seed_check.csv"
+    },
+    format = "file"
   )
   
+  
+  # supplementary tables / figures
   , supp_model_targets,
   
   rn_targets,    # quoted manuscript numbers (proportions, peak ages, etc.)
@@ -2046,7 +2107,7 @@ list(
   pw_targets,    # piecewise constant FOI analysis
   k1l_targets,   # k1 ladder sensitivity analysis
   bys_targets,   # model selection by year (EV-D68)
-  joint_targets, # jiont vs 2-stage inference
+  joint_targets, # joint vs 2-stage inference
   sim_targets    # simulation parameter recovery experiment
   
 )
