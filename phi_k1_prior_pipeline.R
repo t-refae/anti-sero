@@ -40,12 +40,8 @@ ps_targets <- list(
   tar_target(ps_sero_file_sii, "Stan/antibody_sero.stan", format = "file"),
   tar_target(ps_sero_file_si,  "Stan/antibody_sero_two_compartment.stan",
              format = "file"),
-  tar_target(ps_sero_model_sii,
-             cmdstanr::cmdstan_model(ps_sero_file_sii, dir = "Stan/bin",
-                                     cpp_options = list(stan_threads = TRUE))),
-  tar_target(ps_sero_model_si,
-             cmdstanr::cmdstan_model(ps_sero_file_si, dir = "Stan/bin",
-                                     cpp_options = list(stan_threads = TRUE))),
+  tar_target(ps_sero_model_sii, supp_model(ps_sero_file_sii)),
+  tar_target(ps_sero_model_si, supp_model(ps_sero_file_si)),
 
   tar_target(ps_cens_table, dplyr::bind_rows(
     ps_censoring_summary(ab_prep_CVA6, "CVA6"),

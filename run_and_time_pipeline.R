@@ -2,7 +2,6 @@ library(targets)
 
 t0 <- Sys.time()
 tar_make()
-# tar_make(names = !tidyselect::matches("_loo|loo_|_omega"))
 t1 <- Sys.time()
 
 runtime <- difftime(t1, t0)
