@@ -25,18 +25,19 @@ Every second-stage model takes `sigma_by_state` (1 = one scale per serostate, 0 
 ## Layout
 
 ```         
-_targets.R                  # main pipeline (targets + stantargets)
-k0_pipeline.R               # targets: intercept (k0) analysis
-phi_k1_prior_pipeline.R     # targets: prior sensitivity for phi and k1
-supplement_pipeline.R       # targets: supplementary analyses (functions in R/06 to R/14)
-R/                          # 00_utils, 01_antibody_ppc, 02_antibody_to_sero_data,
-                            # 03_combine, 04_plots, 05_seroreversion_and_prior_sensitivity,
-                            # 06_supplement_helpers, 07_results_numbers, 08_siis_sensitivity,
-                            # 09_age_ppc, 10_piecewise_foi, 11_k1_ladder, 12_by_year_selection,
-                            # 13_joint, 14_simulation
-Stan/                       # the .stan files above
-data/raw/                   # {CA6,EV71,E68}_raw_well_observations.csv
-data/processed/             # fits from the earlier threshold-based analysis ("Old" force of infection)
+_targets.R                        # main pipeline (targets + stantargets)
+k0_pipeline.R                     # targets: intercept (k0) analysis
+phi_k1_prior_pipeline.R           # targets: prior sensitivity for phi and k1
+supplement_pipeline.R             # targets: supplementary analyses (functions in R/06 to R/14)
+make_combined_parameter_table.R   # to generate Table S5, run manually after main pipeline
+R/                                # 00_utils, 01_antibody_ppc, 02_antibody_to_sero_data,
+                                  # 03_combine, 04_plots, 05_seroreversion_and_prior_sensitivity,
+                                  # 06_supplement_helpers, 07_results_numbers, 08_siis_sensitivity,
+                                  # 09_age_ppc, 10_piecewise_foi, 11_k1_ladder, 12_by_year_selection,
+                                  # 13_joint, 14_simulation
+Stan/                             # the .stan files above
+data/raw/                         # {CA6,EV71,E68}_raw_well_observations.csv
+data/processed/                   # fits from the earlier threshold-based analysis ("Old" force of infection)
 ```
 
 Each raw data CSV has one row per individual and dilution, with `serumID` (pseudonymised), `Age`, `Year`, `titer`, `rep1`, `rep2`, `outcome` and `dilutions`.
