@@ -15,7 +15,7 @@ A two-stage Bayesian pipeline from well-level virus neutralisation assay data to
 | `Stan/antibody_mech_k0.stan` | Stage 1 with a fixed or free intercept `k0` and adjustable prior scales (intercept and prior-sensitivity analyses). |
 | `Stan/antibody_sero_two_compartment.stan` | **SI** (S → I++). Primary model for EV-D68, with serostate-specific scales. |
 | `Stan/antibody_sero.stan` | **SII** (S → I++ → I+). Primary model for CVA6 and EV-A71, with a shared scale. |
-| `Stan/antibody_sero_sis.stan` | **SIS** (SI with seroreversion at rate `ω).` |
+| `Stan/antibody_sero_sis.stan` | **SIS** (SI with seroreversion at rate `ω`). |
 | `Stan/antibody_sero_siis.stan` | **SIIS** (SII with seroreversion at rate `ω`). |
 | `Stan/antibody_sero_joint.stan` | Stages 1 and 2 fitted jointly, SII. |
 | `Stan/antibody_sero_joint_two_comp.stan` | Stages 1 and 2 fitted jointly, SI. |
